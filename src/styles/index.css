@@ -1,0 +1,137 @@
+@import '@fontsource-variable/hanken-grotesk';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   Tokens de cor (RGB sem vírgula para permitir opacidade no Tailwind)
+   ------------------------------------------------------------------ */
+@layer base {
+  :root {
+    --canvas: 245 247 250;
+    --surface: 255 255 255;
+    --subtle: 241 244 248;
+    --line: 227 232 239;
+    --line-strong: 203 211 223;
+    --ink: 11 26 54;
+    --ink-2: 39 52 79;
+    --muted: 93 104 128;
+    --faint: 139 148 167;
+    --navy: 11 26 54;
+
+    --brand-50: 238 243 255;
+    --brand-100: 220 230 255;
+    --brand-200: 185 203 255;
+    --brand-500: 59 102 245;
+    --brand-600: 36 82 230;
+    --brand-700: 27 62 186;
+
+    --row-py: 12px;
+    color-scheme: light;
+  }
+
+  :root[data-accent='indigo'] {
+    --brand-50: 241 240 255;
+    --brand-100: 226 224 255;
+    --brand-200: 196 192 255;
+    --brand-500: 99 88 240;
+    --brand-600: 79 66 222;
+    --brand-700: 62 50 180;
+  }
+
+  :root[data-accent='petroleo'] {
+    --brand-50: 236 247 250;
+    --brand-100: 211 237 243;
+    --brand-200: 166 216 228;
+    --brand-500: 18 129 160;
+    --brand-600: 12 110 140;
+    --brand-700: 10 88 113;
+  }
+
+  :root.dark {
+    --canvas: 9 16 30;
+    --surface: 14 24 42;
+    --subtle: 20 32 54;
+    --line: 30 44 70;
+    --line-strong: 46 62 92;
+    --ink: 232 237 246;
+    --ink-2: 199 207 222;
+    --muted: 147 160 184;
+    --faint: 104 117 143;
+    --navy: 30 48 88;
+
+    --brand-50: 22 34 68;
+    --brand-100: 28 44 88;
+    --brand-200: 44 66 126;
+    --brand-500: 110 143 255;
+    --brand-600: 92 128 250;
+    --brand-700: 150 174 255;
+    color-scheme: dark;
+  }
+
+  :root[data-density='compact'] {
+    --row-py: 8px;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-base text-ink antialiased;
+    font-optical-sizing: auto;
+  }
+
+  ::selection {
+    background: rgb(var(--brand-500) / 0.2);
+  }
+
+  /* Barra de rolagem discreta */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+}
+
+@layer components {
+  .focus-ring {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-brand-500/45 focus-visible:ring-offset-1 focus-visible:ring-offset-surface;
+  }
+
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+
+  .label-text {
+    @apply text-sm font-medium text-ink-2;
+  }
+}
+
+@layer utilities {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  [data-print-hide] {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  .panel {
+    break-inside: avoid;
+  }
+}
