@@ -1,6 +1,6 @@
 import type { Category, CategoryInput } from '@/types';
 import { normalize } from '@/utils/format';
-import { ApiError, simulate } from './api';
+import { ApiError, simulate, http } from './api';
 import { db } from './db';
 
 export function validateCategory(c: Partial<CategoryInput>) {
@@ -16,7 +16,7 @@ const slug = (name: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 30);
 
-export const categoryService = {
+const mockCategoryService = {
   /** TODO(API): GET /categories */
   list(): Promise<(Category & { ticketCount: number })[]> {
     return simulate(() =>
@@ -59,3 +59,78 @@ export const categoryService = {
     });
   },
 };
+
+function sincronizar(c: Category) {
+  const atual = db.categories.get(c.id);
+
+  if (!atual) {
+    db.categories.insert(c);
+    return;
+  }
+
+  if (
+    atual.name !== c.name ||
+    atual.description !== c.description ||
+    atual.icon !== c.icon ||
+    atual.active !== c.active
+  ) {
+    db.categories.update(c.id, c);
+  }
+}
+
+const sqliteCategoryService = {
+  async list() {
+    const categorias = await http<
+      (Category & { ticketCount: number })[]
+    >('/categories');
+
+    for (const { ticketCount, ...c } of categorias) {
+      sincronizar(c);
+    }
+
+    for (const c of db.categories.all()) {
+      if (!categorias.some(item => item.id === c.id)) {
+        db.categories.remove(c.id);
+      }
+    }
+
+    return categorias;
+  },
+
+  async create(input: CategoryInput) {
+    const categoria = await http<Category>('/categories', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+
+    sincronizar(categoria);
+    return categoria;
+  },
+
+  async update(id: string, input: CategoryInput) {
+    const categoria = await http<Category>(`/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+
+    sincronizar(categoria);
+    return categoria;
+  },
+
+  async remove(id: string) {
+    if (db.tickets.all().some(t => t.category === id)) {
+      throw new ApiError('Categoria vinculada a chamados.', 409);
+    }
+
+    await http<void>(`/categories/${id}`, {
+      method: 'DELETE',
+    });
+
+    db.categories.remove(id);
+  },
+};
+
+export const categoryService =
+  import.meta.env.DEV && import.meta.env.MODE !== 'test'
+    ? sqliteCategoryService
+    : mockCategoryService;

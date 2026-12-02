@@ -63,6 +63,7 @@ export interface Collection<T extends { id: string }> {
   insert(item: T): T;
   update(id: string, patch: Partial<T> | ((current: T) => T)): T | undefined;
   remove(id: string): boolean;
+  replace(items: T[], notify?: boolean): void;
   reset(): void;
 }
 
@@ -102,6 +103,10 @@ export function createCollection<T extends { id: string }>(name: string, seed: (
       const after = before.filter((item) => item.id !== id);
       write(after);
       return after.length !== before.length;
+    },
+    replace(items, notify = true) {
+      cache = items;
+      writeValue(name, items, notify);
     },
     reset() {
       cache = seed();

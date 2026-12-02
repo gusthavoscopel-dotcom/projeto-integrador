@@ -4,3 +4,11 @@ dist-demo
 *.tsbuildinfo
 .env
 .DS_Store
+# Banco de dados e arquivos Python
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+__pycache__/
+.venv/
+.env

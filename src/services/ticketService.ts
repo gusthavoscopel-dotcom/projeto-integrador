@@ -12,11 +12,30 @@ import { normalize } from '@/utils/format';
 import { PRIORITY_ORDER, TICKET_STATUS } from '@/utils/meta';
 import { isActive } from '@/utils/metrics';
 import { hasErrors } from '@/utils/validators';
-import { ApiError, paginate, simulate } from './api';
+import { ApiError, paginate, simulate as mockSimulate, http } from './api';
 import { db, technicianIds } from './db';
 import { notificationService } from './notificationService';
 import { canTransition } from './ticketRules';
 import { validateTicket } from './validation';
+
+// No modo local usamos SQLite; os testes e o build demo continuam simulados.
+const usarSQLite = import.meta.env.DEV && import.meta.env.MODE !== 'test';
+let fila: Promise<unknown> = Promise.resolve();
+
+// Atualiza o cache sem disparar outra consulta (evita loops de carregamento).
+export async function atualizarChamados() {
+  if (usarSQLite) db.tickets.replace(await http<Ticket[]>('/tickets'), false);
+}
+
+function simulate<T>(operation: () => T | Promise<T>): Promise<T> {
+  if (!usarSQLite) return mockSimulate(() => undefined).then(operation).then(v => structuredClone(v));
+  const tarefa = fila.then(async () => {
+    await atualizarChamados();
+    return operation();
+  });
+  fila = tarefa.catch(() => undefined);
+  return tarefa;
+}
 
 export type TicketSort = 'recentes' | 'antigos' | 'prioridade';
 
@@ -82,13 +101,19 @@ function event(type: TicketEvent['type'], actor: SessionUser, extra: Partial<Tic
   };
 }
 
-function mutate(id: string, actor: SessionUser, change: (t: Ticket) => Ticket): TicketView {
+async function mutate(id: string, actor: SessionUser, change: (t: Ticket) => Ticket): Promise<TicketView> {
   const current = db.tickets.get(id);
   if (!current) throw new ApiError('Chamado não encontrado.', 404);
   if (current.status === 'encerrado') throw new ApiError('Este chamado já foi encerrado e não aceita alterações.', 409);
-  const next = change(structuredClone(current));
+  let next = change(structuredClone(current));
   next.updatedAt = new Date().toISOString();
-  db.tickets.update(id, next);
+  if (usarSQLite) {
+    next = await http<Ticket>(`/tickets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...next, _previousUpdatedAt: current.updatedAt }),
+    });
+  }
+  db.tickets.update(id, () => next);
 
   // Avisa o solicitante quando outra pessoa mexe no chamado
   if (actor.employeeId !== next.requesterId) {
@@ -139,13 +164,13 @@ export const ticketService = {
 
   /** TODO(API): POST /tickets (multipart/form-data quando houver anexos) */
   create(input: TicketInput, actor: SessionUser): Promise<TicketView> {
-    return simulate(() => {
+    return simulate(async () => {
       const errors = validateTicket(input);
       if (hasErrors(errors)) throw new ApiError(Object.values(errors)[0]!, 422);
       const category = db.categories.get(input.category);
       if (!category || !category.active) throw new ApiError('Selecione uma categoria válida.', 422);
       const now = new Date().toISOString();
-      const ticket: Ticket = {
+      let ticket: Ticket = {
         ...input,
         title: input.title.trim(),
         description: input.description.trim(),
@@ -157,6 +182,11 @@ export const ticketService = {
         updatedAt: now,
         timeline: [event('created', actor, { message: 'Chamado registrado pelo solicitante.' })],
       };
+      if (usarSQLite) {
+        ticket = await http<Ticket>('/tickets', {
+          method: 'POST', body: JSON.stringify(ticket),
+        });
+      }
       db.tickets.insert(ticket);
       notificationService.push({
         title: `Novo chamado ${ticket.number}`,
@@ -227,6 +257,8 @@ export const ticketService = {
         t.timeline.push(event('status_changed', actor, { from: t.status, to, message: note?.trim() || undefined }));
         if (t.status === 'resolvido' && to !== 'encerrado') t.resolvedAt = undefined; // reaberto
         t.status = to;
+        if (to === 'resolvido') t.resolvedAt ??= new Date().toISOString();
+        if (to === 'encerrado') t.closedAt ??= new Date().toISOString();
         return t;
       }),
     );
