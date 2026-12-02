@@ -44,9 +44,16 @@ export function LoginPage() {
     }
   }
 
-  const quick = (role: UserRole) => {
-    loginAs(role);
-    navigate('/', { replace: true });
+  const quick = async (role: UserRole) => {
+    setLoading(true);
+    try {
+      await loginAs(role);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setErrors({ form: (err as Error).message });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

@@ -1,4 +1,4 @@
-import type { TicketView } from '@/types';
+import type { Category, Department, EmployeeView, TicketEvent, TicketView } from '@/types';
 import {
   avgFirstResponseHours,
   avgResolutionHours,
@@ -16,35 +16,30 @@ import {
   ticketsByPeriod,
   type PeriodKey,
 } from '@/utils/metrics';
-import { simulate } from './api';
-import { db, technicianIds } from './db';
+import { http } from './api';
 
 const DAY = 86_400_000;
 
-function recentActivity(limit = 8) {
-  const events = db.tickets.all().flatMap((t) =>
-    t.timeline
-      // Mudanças de status registradas junto de outra ação (assumir, resolver) repetiriam a mesma notícia
-      .filter((e) => e.type !== 'status_changed' || !t.timeline.some((o) => o !== e && o.type !== 'status_changed' && o.createdAt === e.createdAt))
-      .map((e) => ({
-      ...e,
-      ticketId: t.id,
-      ticketNumber: t.number,
-      ticketTitle: t.title,
-      authorName: db.employees.get(e.authorId)?.name ?? 'Sistema',
-    })),
-  );
-  return events.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+export type ActivityItem = TicketEvent & { ticketId: string; ticketNumber: string; ticketTitle: string; authorName: string };
+
+// shortcut: os indicadores são calculados no navegador a partir da lista de chamados
+// (utils/metrics). Serve bem para centenas de chamados; acima de alguns milhares,
+// mova os cálculos para endpoints de relatório em SQL.
+async function load() {
+  const [tickets, employees, departments, categories, technicians] = await Promise.all([
+    http<TicketView[]>('/tickets?all=1'),
+    http<EmployeeView[]>('/employees?all=1'),
+    http<Department[]>('/departments'),
+    http<Category[]>('/categories'),
+    http<EmployeeView[]>('/technicians'),
+  ]);
+  return { tickets, employees, departments, categories, technicians };
 }
 
-export type ActivityItem = ReturnType<typeof recentActivity>[number];
-
 export const reportService = {
-  /** TODO(API): GET /dashboard/summary */
-  dashboard() {
-    return simulate(() => {
-      const tickets = db.tickets.all();
-      const employees = db.employees.all();
+  async dashboard() {
+    const [{ tickets, employees, departments }, activity] = await Promise.all([load(), http<ActivityItem[]>('/tickets/activity?limit=8')]);
+    {
       const now = Date.now();
       const last30 = tickets.filter((t) => now - new Date(t.createdAt).getTime() <= 30 * DAY);
       const prev30 = tickets.filter((t) => {
@@ -82,33 +77,21 @@ export const reportService = {
           resolutionRate: resolutionRate(last30),
         },
         byPeriod: ticketsByPeriod(tickets, start, end),
-        byDepartment: byDepartment(inRange(tickets, start, end), db.departments.all()),
-        latest: latest.map((t) => ({
-          ...t,
-          requester: (() => {
-            const e = db.employees.get(t.requesterId);
-            return e ? { id: e.id, name: e.name, role: e.role, avatarUrl: e.avatarUrl } : undefined;
-          })(),
-          department: (() => {
-            const d = db.departments.get(t.departmentId);
-            return d ? { id: d.id, name: d.name, code: d.code } : undefined;
-          })(),
-        })) as TicketView[],
-        activity: recentActivity(8),
+        byDepartment: byDepartment(inRange(tickets, start, end), departments),
+        latest, // a lista da API já traz solicitante e departamento
+        activity,
       };
-    });
+    }
   },
 
-  /** TODO(API): GET /reports?period=30d&departmentId= */
-  reports(period: PeriodKey, departmentId?: string) {
-    return simulate(() => {
-      const all = db.tickets.all().filter((t) => !departmentId || t.departmentId === departmentId);
+  async reports(period: PeriodKey, departmentId?: string) {
+    const { tickets, departments, categories, technicians } = await load();
+    {
+      const all = tickets.filter((t) => !departmentId || t.departmentId === departmentId);
       const { start, end, days } = periodRange(period);
       const current = inRange(all, start, end);
       const prevStart = new Date(start.getTime() - days * DAY);
       const previous = inRange(all, prevStart, new Date(start.getTime() - 1));
-      const ids = technicianIds();
-      const technicians = db.employees.all().filter((e) => ids.includes(e.id));
 
       return {
         range: { start: start.toISOString(), end: end.toISOString(), days },
@@ -123,12 +106,12 @@ export const reportService = {
           slaPrev: slaCompliance(previous),
         },
         byPeriod: ticketsByPeriod(all, start, end),
-        byCategory: byCategory(current, db.categories.all()),
+        byCategory: byCategory(current, categories),
         byPriority: byPriority(current),
-        byDepartment: byDepartment(current, db.departments.all()),
+        byDepartment: byDepartment(current, departments),
         technicians: technicianPerformance(current, technicians),
       };
-    });
+    }
   },
 };
 

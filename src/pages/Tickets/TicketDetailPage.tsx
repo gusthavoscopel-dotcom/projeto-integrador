@@ -4,7 +4,6 @@ import { useAuth, useUser } from '@/contexts/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
 import { usePageTitle } from '@/hooks/useUtils';
 import { ticketService } from '@/services/ticketService';
-import { employeeService } from '@/services/employeeService';
 import { getTicketActions } from '@/services/ticketRules';
 import { TICKET_PRIORITY } from '@/utils/meta';
 import { formatBytes, formatDateTime, formatRelative } from '@/utils/format';
@@ -22,7 +21,6 @@ export default function TicketDetailPage() {
   const user = useUser();
   const { can } = useAuth();
   const ticket = useAsync(() => ticketService.getById(id), [id], { watch: ['tickets'] });
-  const people = useAsync(() => employeeService.listAll(), []);
   usePageTitle(ticket.data?.number ?? 'Chamado');
 
   if (ticket.error) {
@@ -45,7 +43,7 @@ export default function TicketDetailPage() {
   const t = ticket.data;
   if (t && !can('tickets.view_all') && t.requesterId !== user.employeeId) return <ForbiddenPage />;
 
-  const authorName = (pid: string) => people.data?.find((p) => p.id === pid)?.name ?? 'Usuário removido';
+  const authorName = (_id: string) => 'Usuário removido';
   const actions = t ? getTicketActions(t, user) : null;
   const sla = t ? slaInfo(t) : null;
 

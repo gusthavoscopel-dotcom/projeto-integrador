@@ -31,6 +31,9 @@ export interface TicketEvent {
   message?: string;
   from?: string;
   to?: string;
+  /** Nomes já resolvidos pela API */
+  authorName?: string;
+  toName?: string;
 }
 
 export interface Ticket {

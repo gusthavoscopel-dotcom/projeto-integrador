@@ -1,11 +1,9 @@
 import type { CompanyInfo, Permission, Preferences, RolePermissions, UserRole } from '@/types';
-import { defaultCompany, defaultPermissions, defaultPreferences } from '@/data/mockUsers';
-import { hasErrors } from '@/utils/validators';
+import { defaultPermissions, defaultPreferences } from '@/data/mockUsers';
 import { isValidCnpj, isValidEmail, isValidPhone } from '@/utils/validators';
 import type { FieldErrors } from '@/utils/validators';
-import { ApiError, simulate } from './api';
-import { readValue, writeValue } from './storage';
-import { resetDatabase } from './db';
+import { http } from './api';
+import { invalidate, readValue, writeValue } from './storage';
 
 export function validateCompany(c: Partial<CompanyInfo>): FieldErrors<CompanyInfo> {
   const e: FieldErrors<CompanyInfo> = {};
@@ -27,32 +25,11 @@ export const settingsService = {
     writeValue('preferences', p);
   },
 
-  /** TODO(API): GET /company */
-  getCompany(): Promise<CompanyInfo> {
-    return simulate(() => readValue('company', () => defaultCompany));
-  },
-  /** TODO(API): PUT /company */
-  saveCompany(c: CompanyInfo): Promise<CompanyInfo> {
-    return simulate(() => {
-      if (hasErrors(validateCompany(c))) throw new ApiError('Revise os campos destacados.', 422);
-      writeValue('company', c);
-      return c;
-    });
-  },
+  getCompany: () => http<CompanyInfo>('/settings/company'),
+  saveCompany: (c: CompanyInfo) => http<CompanyInfo>('/settings/company', { method: 'PUT', json: c }),
 
-  /** Permissões por perfil (lidas de forma síncrona para montar menus). */
-  getPermissions(): RolePermissions {
-    return readValue('permissions', () => defaultPermissions);
-  },
-  /** TODO(API): PUT /roles/:role/permissions */
-  savePermissions(p: RolePermissions): Promise<RolePermissions> {
-    return simulate(() => {
-      if (!p.admin.includes('settings.manage'))
-        throw new ApiError('O perfil Administrador precisa manter acesso às configurações.', 422);
-      writeValue('permissions', p);
-      return p;
-    });
-  },
+  getPermissions: () => http<RolePermissions>('/settings/permissions'),
+  savePermissions: (p: RolePermissions) => http<RolePermissions>('/settings/permissions', { method: 'PUT', json: p }),
   togglePermission(p: RolePermissions, role: UserRole, perm: Permission): RolePermissions {
     const has = p[role].includes(perm);
     return { ...p, [role]: has ? p[role].filter((x) => x !== perm) : [...p[role], perm] };
@@ -61,12 +38,9 @@ export const settingsService = {
     return structuredClone(defaultPermissions);
   },
 
-  /** Restaura todos os dados fictícios (útil antes de uma apresentação). */
-  resetDemoData(): Promise<void> {
-    return simulate(() => {
-      resetDatabase();
-      writeValue('permissions', defaultPermissions);
-      writeValue('company', defaultCompany);
-    });
+  /** Recarrega os dados fictícios no banco (útil antes de uma apresentação). */
+  async resetDemoData(): Promise<void> {
+    await http('/settings/reset-demo', { method: 'POST' });
+    invalidate('tickets', 'employees', 'departments', 'equipment', 'notifications', 'users', 'categories');
   },
 };

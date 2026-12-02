@@ -1,9 +1,6 @@
 /**
- * Persistência demonstrativa em localStorage.
- *
- * Cada coleção funciona como uma "tabela" em memória espelhada no navegador.
- * Quando o back-end existir, este arquivo deixa de ser usado: os serviços
- * passam a chamar a API (ver `api.ts`) e nada nas telas precisa mudar.
+ * Armazenamento local do navegador: sessão, token e preferências.
+ * Também avisa as telas quando um dado muda (invalidate/subscribe).
  */
 
 const PREFIX = 'vertice:v2:';
@@ -56,58 +53,9 @@ export function writeValue<T>(name: string, value: T, notify = true) {
   if (notify) emit(name);
 }
 
-export interface Collection<T extends { id: string }> {
-  readonly name: string;
-  all(): T[];
-  get(id: string): T | undefined;
-  insert(item: T): T;
-  update(id: string, patch: Partial<T> | ((current: T) => T)): T | undefined;
-  remove(id: string): boolean;
-  reset(): void;
-}
-
-export function createCollection<T extends { id: string }>(name: string, seed: () => T[]): Collection<T> {
-  let cache: T[] | null = null;
-
-  const read = (): T[] => {
-    if (!cache) cache = readValue<T[]>(name, seed);
-    return cache;
-  };
-  const write = (items: T[]) => {
-    cache = items;
-    writeValue(name, items);
-  };
-
-  return {
-    name,
-    all: () => read(),
-    get: (id) => read().find((item) => item.id === id),
-    insert(item) {
-      write([item, ...read()]);
-      return item;
-    },
-    update(id, patch) {
-      let updated: T | undefined;
-      write(
-        read().map((item) => {
-          if (item.id !== id) return item;
-          updated = typeof patch === 'function' ? patch(item) : { ...item, ...patch };
-          return updated;
-        }),
-      );
-      return updated;
-    },
-    remove(id) {
-      const before = read();
-      const after = before.filter((item) => item.id !== id);
-      write(after);
-      return after.length !== before.length;
-    },
-    reset() {
-      cache = seed();
-      writeValue(name, cache);
-    },
-  };
+/** Avisa as telas que uma coleção mudou no servidor (recarregam via useAsync({ watch })). */
+export function invalidate(...names: string[]) {
+  names.forEach(emit);
 }
 
 /** Apaga todos os dados de demonstração salvos no navegador. */

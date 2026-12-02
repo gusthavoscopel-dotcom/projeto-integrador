@@ -18,7 +18,7 @@ interface Props {
 
 const blank = (): EquipmentInput => ({
   name: '',
-  assetTag: equipmentService.nextAssetTag(),
+  assetTag: '',
   category: 'computador',
   brand: '',
   model: '',
@@ -40,7 +40,10 @@ export function EquipmentFormModal({ open, onClose, equipment, departments, empl
     if (equipment) {
       const { id: _id, department: _d, responsible: _r, ...rest } = equipment;
       form.reset({ notes: '', ...rest });
-    } else form.reset(blank());
+    } else {
+      form.reset(blank());
+      equipmentService.nextAssetTag().then((tag) => form.set('assetTag', tag)).catch(() => undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, equipment]);
 

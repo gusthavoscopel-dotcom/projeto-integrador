@@ -1,16 +1,14 @@
-import { BrowserRouter, HashRouter } from 'react-router-dom';
+import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CategoriesProvider } from '@/contexts/CategoriesContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { AppRoutes } from '@/routes/AppRoutes';
 
-// A demo publicada roda em um único arquivo HTML, por isso usa rotas com "#".
-const Router = import.meta.env.MODE === 'demo' ? HashRouter : BrowserRouter;
 
 export default function App() {
   return (
-    <Router>
+    <BrowserRouter>
       <PreferencesProvider>
         <ToastProvider>
           <AuthProvider>
@@ -20,6 +18,6 @@ export default function App() {
           </AuthProvider>
         </ToastProvider>
       </PreferencesProvider>
-    </Router>
+    </BrowserRouter>
   );
 }

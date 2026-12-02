@@ -1,16 +1,14 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { viteSingleFile } from 'vite-plugin-singlefile';
 import { fileURLToPath, URL } from 'node:url';
 
-// `npm run build:demo` gera um único index.html autocontido (usado para a demo online).
-// O build normal (`npm run build`) gera a saída padrão do Vite em /dist.
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'demo' ? [viteSingleFile()] : [])],
+export default defineConfig({
+  plugins: [react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  build: mode === 'demo' ? { outDir: 'dist-demo', assetsInlineLimit: 100_000_000 } : undefined,
+  // Em desenvolvimento, /api vai para o back-end Python (uvicorn api.index:app --port 8000)
+  server: { proxy: { '/api': 'http://127.0.0.1:8000' } },
   test: { environment: 'node' },
-}));
+});

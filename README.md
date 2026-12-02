@@ -1,18 +1,40 @@
-# Vértice — Gestão Empresarial e Help Desk (Front-end)
+# Vértice — Gestão Empresarial e Help Desk
 
-Front-end do Projeto Integrador de ADS: gestão de funcionários, departamentos e equipamentos, e central de chamados de suporte técnico. Todos os dados são fictícios (empresa "Aurora Distribuidora") e ficam salvos no navegador (localStorage) para a demonstração.
+Sistema Web de Help Desk do Projeto Integrador de ADS: front-end em React, API em Python (FastAPI) e banco PostgreSQL. Gestão de funcionários, setores e equipamentos, e central de chamados de suporte técnico. Os dados de demonstração são fictícios (empresa "Aurora Distribuidora").
 
 ## Como rodar
 
+Requisitos: Node 20+, Python 3.12+ e PostgreSQL.
+
 ```bash
+# 1. Banco
+createdb helpdesk
+psql helpdesk -f database/schema.sql
+psql helpdesk -f database/seed.sql      # dados fictícios
+
+# 2. API (Python / FastAPI) — porta 8000
+pip install -r requirements.txt uvicorn
+export DATABASE_URL=postgresql://postgres:SENHA@localhost:5432/helpdesk
+export SECRET_KEY=uma-chave-longa
+npm run api                             # documentação interativa em http://localhost:8000/api/docs
+
+# 3. Front-end — porta 5173 (encaminha /api para a porta 8000)
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # build de produção em /dist
-npm run build:demo # um único index.html autocontido em /dist-demo
-npm test           # testes da camada de serviços (Vitest)
+npm run dev
 ```
 
-Requisitos: Node 20+.
+Testes da API (usam um banco real e recarregam o seed): `pip install pytest httpx && npm test`.
+Para regerar o seed a partir dos dados fictícios: `npm run seed`.
+
+## Deploy na Vercel
+
+O mesmo projeto publica o front-end (Vite) e a API (função Python em `api/index.py`); o `vercel.json` encaminha `/api/*` para a API.
+
+1. Crie o banco (ex.: Supabase) e rode `database/schema.sql` e `database/seed.sql`.
+2. Na Vercel, importe o repositório e defina as variáveis:
+   - `DATABASE_URL`: no Supabase, **Connect → Transaction pooler** (porta 6543), com a senha do banco.
+   - `SECRET_KEY`: uma chave longa e aleatória.
+3. Faça o deploy. Cada push na branch `main` publica de novo.
 
 ## Contas de demonstração
 
@@ -88,45 +110,26 @@ Regras importantes:
 - **Regras de negócio fora dos componentes:** transições de status do chamado em `services/ticketRules.ts`, validações em `services/validation.ts`, cálculos de indicadores em `utils/metrics.ts`, prazos em `utils/sla.ts`.
 - **Permissões** (`types/user.ts → Permission`) controlam o menu (`routes/navigation.ts`) e as rotas (`routes/AppRoutes.tsx`). O administrador pode alterá-las em Configurações → Permissões.
 
-## Integração com o back-end
+## Back-end (API)
 
-1. Crie um `.env` com `VITE_API_URL=https://sua-api/api`.
-2. O back-end previsto é em Python (ex.: FastAPI ou Django REST) com MySQL/PostgreSQL; o front-end só depende do formato JSON das respostas, então qualquer framework serve.
-3. Em cada serviço, cada função tem um comentário `TODO(API)` com o endpoint sugerido. Troque o corpo `simulate(() => ...)` por uma chamada ao cliente HTTP já pronto em `services/api.ts`:
+`api/index.py` (FastAPI + psycopg). Rotas principais (todas sob `/api`, documentadas em `/api/docs`):
 
-```ts
-// antes (mock)
-list(filters, page, pageSize) {
-  return simulate(() => { /* filtra o db local */ });
-}
-// depois (API real)
-list(filters, page, pageSize) {
-  const q = new URLSearchParams({ ...filters, page: String(page), pageSize: String(pageSize) });
-  return http<Paginated<EmployeeView>>(`/employees?${q}`);
-}
-```
-
-3. As assinaturas não mudam, então nenhuma tela precisa ser alterada. Os formatos de resposta esperados estão em `src/types` (ex.: `Paginated<T>`, `TicketView`, `EmployeeView`).
-4. Erros: o back-end deve responder `{ message, field? }`. O `http()` converte em `ApiError`; os formulários já destacam o campo indicado em `field` (ex.: CPF duplicado → 409, `field: "cpf"`).
-5. Autenticação: `services/authService.ts` (login, sessão, logout). O token salvo em `localStorage['vertice:token']` já é enviado no cabeçalho `Authorization` por `http()`.
-6. Depois de integrado, `services/db.ts`, `services/storage.ts` e a pasta `data/` podem ser removidos.
-
-### Endpoints previstos
-
-| Serviço | Endpoints |
+| Recurso | Rotas |
 |---|---|
-| authService | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `PUT /auth/password` |
-| employeeService | `GET/POST /employees`, `GET/PUT/DELETE /employees/:id`, `GET /employees?role=technician` |
-| departmentService | `GET/POST /departments`, `GET/PUT/DELETE /departments/:id`, `GET /departments/:id/employees` |
-| equipmentService | `GET/POST /equipment`, `PUT/DELETE /equipment/:id`, `GET /equipment/summary` |
-| ticketService | `GET/POST /tickets`, `GET /tickets/:id`, `GET /tickets/counts`, `POST /tickets/:id/assign`, `PATCH /tickets/:id/status`, `POST /tickets/:id/comments`, `PUT /tickets/:id/diagnosis`, `PUT /tickets/:id/solution`, `POST /tickets/:id/close` |
-| reportService | `GET /dashboard/summary`, `GET /reports?period=&departmentId=` |
-| notificationService | `GET /notifications`, `PATCH /notifications/:id`, `POST /notifications/read-all` |
-| settingsService | `GET/PUT /company`, `PUT /roles/:role/permissions` |
-| userService | `GET/POST /users`, `PATCH/DELETE /users/:id`, `POST /users/:id/reset-password` |
-| categoryService | `GET/POST /categories`, `PUT/DELETE /categories/:id` |
-| ticketService (RF07) | `POST /tickets/:id/assign { technicianId }` |
-| searchService | `GET /search?q=` |
+| Autenticação | `POST /auth/login`, `GET /auth/me`, `PUT /auth/password` |
+| Funcionários | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}`, `GET /technicians` |
+| Setores | `GET/POST /departments`, `PUT/DELETE /departments/{id}`, `GET /departments/{id}/employees` |
+| Equipamentos | `GET/POST /equipment`, `PUT/DELETE /equipment/{id}`, `GET /equipment/summary`, `GET /equipment/next-tag` |
+| Categorias | `GET/POST /categories`, `PUT/DELETE /categories/{id}` |
+| Chamados | `GET/POST /tickets`, `GET /tickets/{id}`, `GET /tickets/counts`, `GET /tickets/activity`, `POST /tickets/{id}/assume`, `POST /tickets/{id}/assign`, `PATCH /tickets/{id}/status`, `POST /tickets/{id}/comments`, `PUT /tickets/{id}/diagnosis`, `PUT /tickets/{id}/solution`, `POST /tickets/{id}/close` |
+| Usuários | `GET/POST /users`, `PATCH/DELETE /users/{id}`, `POST /users/{id}/reset-password`, `GET /users/without-account` |
+| Notificações | `GET /notifications`, `PATCH /notifications/{id}`, `POST /notifications/read-all` |
+| Configurações | `GET/PUT /settings/company`, `GET/PUT /settings/permissions`, `POST /settings/reset-demo` |
+| Busca | `GET /search?q=` |
+
+Segurança: senhas com hash PBKDF2-SHA256, token assinado (HMAC, 12 h), permissões por perfil verificadas no servidor em cada rota, funcionário só acessa os próprios chamados, consultas SQL sempre parametrizadas, e RLS ligada nas tabelas para bloquear a API pública do Supabase.
+
+O front-end fala com a API só por `src/services/*` (cliente HTTP em `services/api.ts`). Erros seguem `{ message, field }`, e os formulários destacam o campo indicado.
 
 ## O que está implementado
 

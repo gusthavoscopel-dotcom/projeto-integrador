@@ -19,9 +19,12 @@ export function useRoleSwitch() {
   const navigate = useNavigate();
   return (role: UserRole) => {
     if (role === user.role) return;
-    switchRole(role);
-    navigate('/');
-    toast.info(`Visualizando como ${ROLE_META[role].label}`, 'O menu e as permissões foram ajustados para este perfil.');
+    switchRole(role)
+      .then(() => {
+        navigate('/');
+        toast.info(`Visualizando como ${ROLE_META[role].label}`, 'O menu e as permissões foram ajustados para este perfil.');
+      })
+      .catch((err: Error) => toast.error('Não foi possível trocar de perfil', err.message));
   };
 }
 

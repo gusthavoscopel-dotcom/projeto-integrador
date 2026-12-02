@@ -1,52 +1,56 @@
-/**
- * Autenticação SIMULADA. Não há verificação real de credenciais.
- *
- * INTEGRAÇÃO: substituir `login` por POST /auth/login, guardar o token
- * retornado (ver authHeader em api.ts) e `getSession` por GET /auth/me.
- */
-import type { SessionUser, UserAccount, UserRole } from '@/types';
-import { mockUsers } from '@/data/mockUsers';
-import { db } from './db';
-import { ApiError, simulate } from './api';
+import type { SessionUser, UserRole } from '@/types';
+import { DEMO_PASSWORD, mockUsers } from '@/data/mockUsers';
+import { http, TOKEN_KEY } from './api';
 import { readValue, writeValue } from './storage';
 
 const SESSION_KEY = 'session';
+export type Session = SessionUser & { permissions: string[] };
 
-const ROLE_TITLE: Record<UserRole, string> = { admin: 'Administrador', tecnico: 'Técnico de TI', funcionario: 'Funcionário' };
-
-function toSession(a: UserAccount): SessionUser {
-  const e = db.employees.get(a.employeeId);
-  return { id: a.id, employeeId: a.employeeId, name: e?.name ?? a.email, email: a.email, role: a.role, title: e?.role ?? ROLE_TITLE[a.role] };
+function save(token: string | null, user: Session | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* sem armazenamento */
+  }
+  writeValue(SESSION_KEY, user);
 }
 
 export const authService = {
-  /** Sessão salva no navegador (síncrono para evitar "piscar" a tela de login). */
-  getSession(): SessionUser | null {
-    return readValue<SessionUser | null>(SESSION_KEY, () => null);
+  /** Sessão salva no navegador (síncrono para não "piscar" a tela de login). */
+  getSession(): Session | null {
+    let hasToken = false;
+    try {
+      hasToken = !!localStorage.getItem(TOKEN_KEY);
+    } catch {
+      /* sem armazenamento */
+    }
+    return hasToken ? readValue<Session | null>(SESSION_KEY, () => null) : null;
   },
 
-  /** TODO(API): POST /auth/login { email, password } */
-  login(email: string, password: string): Promise<SessionUser> {
-    return simulate(() => {
-      const account = db.users.all().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!account || account.password !== password) throw new ApiError('E-mail ou senha incorretos.', 401);
-      if (!account.active) throw new ApiError('Esta conta está bloqueada. Procure o administrador do sistema.', 403);
-      db.users.update(account.id, { lastLoginAt: new Date().toISOString() });
-      const user = toSession(account);
-      writeValue(SESSION_KEY, user);
-      return user;
-    });
+  async login(email: string, password: string): Promise<Session> {
+    const { token, user } = await http<{ token: string; user: Session }>('/auth/login', { method: 'POST', json: { email, password } });
+    save(token, user);
+    return user;
   },
 
-  /** Troca instantânea de perfil — recurso exclusivo da demonstração. */
-  switchRole(role: UserRole): SessionUser {
-    const user = mockUsers[role];
+  /** Revalida a sessão no servidor (permissões podem ter mudado). */
+  async me(): Promise<Session> {
+    const { user } = await http<{ user: Session }>('/auth/me');
     writeValue(SESSION_KEY, user);
     return user;
   },
 
-  /** TODO(API): POST /auth/logout */
-  logout(): Promise<void> {
-    return simulate(() => writeValue(SESSION_KEY, null));
+  /** Recurso da demonstração: entra com a conta de exemplo do perfil escolhido. */
+  switchRole(role: UserRole): Promise<Session> {
+    return authService.login(mockUsers[role].email, DEMO_PASSWORD);
+  },
+
+  changePassword(current: string, next: string): Promise<void> {
+    return http('/auth/password', { method: 'PUT', json: { current, next } });
+  },
+
+  async logout(): Promise<void> {
+    save(null, null);
   },
 };

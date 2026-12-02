@@ -48,8 +48,8 @@ export function TicketTimeline({ events, authorName }: TimelineProps) {
             </span>
             <div className="min-w-0 flex-1 pt-0.5">
               <p className="text-sm text-ink-2">
-                <span className="font-semibold text-ink">{authorName(e.authorId)}</span>{' '}
-                {e.type === 'assigned' && e.to ? <>atribuiu o chamado a <span className="font-semibold text-ink">{authorName(e.to)}</span></> : meta.verb}
+                <span className="font-semibold text-ink">{e.authorName ?? authorName(e.authorId)}</span>{' '}
+                {e.type === 'assigned' && e.to ? <>atribuiu o chamado a <span className="font-semibold text-ink">{e.toName ?? authorName(e.to)}</span></> : meta.verb}
                 {e.type === 'status_changed' && e.to && (
                   <span className="ml-1.5 inline-flex flex-wrap items-center gap-1.5 align-middle">
                     {e.from && <StatusBadge status={e.from as TicketStatus} />}

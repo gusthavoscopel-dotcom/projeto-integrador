@@ -10,6 +10,7 @@ import { useForm } from '@/hooks/useForm';
 import { usePageTitle } from '@/hooks/useUtils';
 import { settingsService, validateCompany } from '@/services/settingsService';
 import { employeeService } from '@/services/employeeService';
+import { authService } from '@/services/authService';
 import { PERMISSION_LABELS } from '@/data/mockUsers';
 import { ROLE_META } from '@/utils/meta';
 import { maskCnpj, maskPhone } from '@/utils/masks';
@@ -103,11 +104,15 @@ function ProfileSection() {
     if (!pwd.current) return toast.error('Informe a senha atual');
     if (pwdError || !pwd.next) return toast.error('Revise a nova senha', pwdError);
     setSaving('senha');
-    // Simulação — TODO(API): PUT /auth/password
-    await new Promise((r) => setTimeout(r, 700));
-    setSaving(null);
-    setPwd({ current: '', next: '', confirm: '' });
-    toast.success('Senha alterada', 'Use a nova senha no próximo acesso.');
+    try {
+      await authService.changePassword(pwd.current, pwd.next);
+      setPwd({ current: '', next: '', confirm: '' });
+      toast.success('Senha alterada', 'Use a nova senha no próximo acesso.');
+    } catch (err) {
+      toast.error('Não foi possível alterar a senha', (err as Error).message);
+    } finally {
+      setSaving(null);
+    }
   }
 
   return (
@@ -446,7 +451,7 @@ function DemoDataSection() {
   async function reset() {
     setBusy(true);
     await settingsService.resetDemoData();
-    setPermissions(settingsService.getPermissions());
+    setPermissions(await settingsService.getPermissions());
     setBusy(false);
     setOpen(false);
     toast.success('Dados restaurados', 'Funcionários, chamados e equipamentos voltaram ao estado inicial.');
